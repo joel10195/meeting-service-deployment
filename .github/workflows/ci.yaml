@@ -1,0 +1,29 @@
+name: Meeting service CI
+
+# main 변경·main 대상 PR·수동 실행을 계기로 시작한다.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # 하나의 job에서 step을 위에서 아래로 실행한다.
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read checked-out commit
+        run: git log -1 --format='%h %s'
+
+      - name: Read execution context
+        run: printf 'event=%s\nref=%s\nsha=%s\n' "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$GITHUB_SHA"
