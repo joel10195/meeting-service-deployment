@@ -1,0 +1,72 @@
+name: meeting-service
+
+services:
+  api:
+    image: ${IMAGE_REGISTRY:?Set IMAGE_REGISTRY}/meeting-api:${IMAGE_TAG:?Set IMAGE_TAG}
+    platform: linux/amd64
+    env_file:
+      - .env
+    environment:
+      SERVICE_HOST: 0.0.0.0
+      SERVICE_PORT: "8000"
+      APP_VERSION: ${IMAGE_TAG}
+      FORWARDED_ALLOW_IPS: "*"
+    expose:
+      - "8000"
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import json; from urllib.request import urlopen; response = urlopen('http://127.0.0.1:8000/api/health', timeout=3); assert json.load(response)['status'] == 'ok'"
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    networks:
+      - service
+
+  web:
+    image: ${IMAGE_REGISTRY:?Set IMAGE_REGISTRY}/meeting-web:${IMAGE_TAG:?Set IMAGE_TAG}
+    platform: linux/amd64
+    environment:
+      API_UPSTREAM: http://api:8000
+    expose:
+      - "8080"
+    volumes:
+      - ./nginx.https.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - service
+
+  edge:
+    image: caddy:2.11.9-alpine
+    environment:
+      DOMAIN_NAME: ${DOMAIN_NAME:?Set DOMAIN_NAME}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL}
+    ports:
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - service
+
+networks:
+  service:
+    driver: bridge
+
+volumes:
+  caddy-data:
+  caddy-config:

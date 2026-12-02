@@ -1,0 +1,4 @@
+{
+  "strategy": "BLUE_GREEN",
+  "bakeTimeInMinutes": 1
+}

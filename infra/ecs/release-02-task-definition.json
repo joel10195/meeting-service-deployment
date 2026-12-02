@@ -1,0 +1,86 @@
+{
+  "family": "meeting-service",
+  "executionRoleArn": "arn:aws:iam::897722680443:role/meeting-task-execution",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "512",
+  "memory": "1024",
+  "runtimePlatform": {
+    "operatingSystemFamily": "LINUX",
+    "cpuArchitecture": "X86_64"
+  },
+  "containerDefinitions": [
+    {
+      "name": "api",
+      "image": "897722680443.dkr.ecr.ap-northeast-2.amazonaws.com/meeting-api:release-01",
+      "essential": true,
+      "portMappings": [
+        {"name": "api-http", "containerPort": 8000, "protocol": "tcp"}
+      ],
+      "environment": [
+        {"name": "SERVICE_HOST", "value": "0.0.0.0"},
+        {"name": "SERVICE_PORT", "value": "8000"},
+        {"name": "APP_VERSION", "value": "release-02"},
+        {"name": "OPENAI_MODEL", "value": "gpt-6-luna"},
+        {"name": "SUPABASE_URL", "value": "https://knablkomhvfonkqgxcur.supabase.co"},
+        {"name": "SUPABASE_PUBLISHABLE_KEY", "value": "sb_publishable_ZtaXsdgO_Dtoezcmg9fynA_wrHvlmTB"},
+        {"name": "LANGSMITH_TRACING", "value": "false"}
+      ],
+      "secrets": [
+        {
+          "name": "DATABASE_URL",
+          "valueFrom": "arn:aws:ssm:ap-northeast-2:897722680443:parameter/meeting-service/DATABASE_URL"
+        },
+        {
+          "name": "OPENAI_API_KEY",
+          "valueFrom": "arn:aws:ssm:ap-northeast-2:897722680443:parameter/meeting-service/OPENAI_API_KEY"
+        }
+      ],
+      "linuxParameters": {"initProcessEnabled": true},
+      "healthCheck": {
+        "command": [
+          "CMD",
+          "python",
+          "-c",
+          "import json; from urllib.request import urlopen; response = urlopen('http://127.0.0.1:8000/api/health', timeout=3); assert json.load(response)['status'] == 'ok'"
+        ],
+        "interval": 15,
+        "timeout": 5,
+        "retries": 5,
+        "startPeriod": 30
+      },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/meeting-service",
+          "awslogs-region": "ap-northeast-2",
+          "awslogs-stream-prefix": "ecs",
+          "mode": "non-blocking",
+          "max-buffer-size": "1m"
+        }
+      }
+    },
+    {
+      "name": "web",
+      "image": "897722680443.dkr.ecr.ap-northeast-2.amazonaws.com/meeting-web:release-02",
+      "essential": true,
+      "portMappings": [
+        {"name": "web-http", "containerPort": 8080, "protocol": "tcp"}
+      ],
+      "environment": [
+        {"name": "API_UPSTREAM", "value": "http://127.0.0.1:8000"}
+      ],
+      "dependsOn": [{"containerName": "api", "condition": "HEALTHY"}],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/meeting-service",
+          "awslogs-region": "ap-northeast-2",
+          "awslogs-stream-prefix": "ecs",
+          "mode": "non-blocking",
+          "max-buffer-size": "1m"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"observed_at": "2026-12-02T03:31:24Z", "target": "http://s05.blimu-lab.com", "overall_status": "healthy", "app_version": "release-01", "checks": {"health": {"path": "/api/health", "http_status": 200, "latency_ms": 129.1, "status": "ok", "error": null}, "version": {"path": "/api/version", "http_status": 200, "latency_ms": 5.4, "status": "ok", "error": null}}}

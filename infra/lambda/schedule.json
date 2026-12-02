@@ -1,0 +1,17 @@
+{
+  "Name": "meeting-service-health",
+  "GroupName": "meeting-ops",
+  "Description": "Read-only health and version checks for the meeting service",
+  "ScheduleExpression": "rate(5 minutes)",
+  "FlexibleTimeWindow": {"Mode": "OFF"},
+  "State": "DISABLED",
+  "Target": {
+    "Arn": "arn:aws:lambda:ap-northeast-2:897722680443:function:meeting-service-observer",
+    "RoleArn": "arn:aws:iam::897722680443:role/meeting-observer-scheduler",
+    "Input": "{}",
+    "RetryPolicy": {
+      "MaximumEventAgeInSeconds": 60,
+      "MaximumRetryAttempts": 0
+    }
+  }
+}

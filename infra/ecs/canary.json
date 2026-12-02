@@ -1,0 +1,8 @@
+{
+  "strategy": "CANARY",
+  "bakeTimeInMinutes": 1,
+  "canaryConfiguration": {
+    "canaryPercent": 25.0,
+    "canaryBakeTimeInMinutes": 3
+  }
+}

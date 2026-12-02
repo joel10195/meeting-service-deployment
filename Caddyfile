@@ -1,0 +1,10 @@
+{$DOMAIN_NAME} {
+    tls {
+        issuer acme {
+            email {$ACME_EMAIL}
+            disable_tlsalpn_challenge
+        }
+    }
+
+    reverse_proxy web:8080
+}

@@ -1,0 +1,6 @@
+{
+  "strategy": "ROLLING",
+  "minimumHealthyPercent": 100,
+  "maximumPercent": 200,
+  "deploymentCircuitBreaker": {"enable": true, "rollback": true}
+}
