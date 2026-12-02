@@ -1,6 +1,6 @@
 name: Meeting service CI
 
-# main 변경·main 대상 PR·수동 실행을 계기로 시작한다.
+# PR에서는 합칠 대상 브랜치가 main인 변경을 검사한다.
 on:
   push:
     branches: [main]
@@ -14,16 +14,51 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    # 하나의 job에서 step을 위에서 아래로 실행한다.
+    timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - name: Read checked-out commit
-        run: git log -1 --format='%h %s'
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
 
-      - name: Read execution context
-        run: printf 'event=%s\nref=%s\nsha=%s\n' "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$GITHUB_SHA"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: "0.12.7"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # 기존 lock으로 준비한 같은 환경에서 다섯 정책 검사를 실행한다.
+      - name: Install locked backend dependencies
+        run: uv sync --project backend --frozen --no-dev
+
+      - name: Check scheduling policies
+        run: uv run --project backend --no-sync python ci/check_service.py
+
+      # 이 두 명령만 frontend 폴더에서 실행한다.
+      - name: Install locked frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      # 프로젝트 루트의 같은 Dockerfile로 runner 안에 이미지를 만든다.
+      - name: Build API image
+        run: docker build --platform linux/amd64 -f backend/Dockerfile -t meeting-api:ci .
+
+      - name: Build web image
+        run: docker build --platform linux/amd64 -f frontend/Dockerfile -t meeting-web:ci .
