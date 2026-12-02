@@ -12,7 +12,7 @@ def merge_correction(current_request, changes):
                 revised[key] = {**revised.get(key, {}), **value}
             else:
                 revised[key] = deepcopy(value)
-    revised["revision"] = current_request["revision"] + 1
+    revised["revision"] = current_request["revision"]
     return revised
 
 
