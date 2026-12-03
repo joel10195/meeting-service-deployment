@@ -132,3 +132,45 @@ jobs:
             digest=$(aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$IMAGE_TAG" --query 'imageDetails[0].imageDigest' --output text --region "$AWS_REGION" --no-cli-pager)
             printf '| %s | %s | `%s` |\n' "$repository" "$IMAGE_TAG" "$digest" >> "$GITHUB_STEP_SUMMARY"
           done
+
+  deploy:
+    needs: publish
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: meeting-service-production
+      cancel-in-progress: false
+    steps:
+      - name: Check out deployment programs
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Authenticate with the deployment role
+        uses: aws-actions/configure-aws-credentials@v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+          role-session-name: gha-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Release through the fixed SSM document
+        env:
+          IMAGE_TAG: ${{ needs.publish.outputs.image_tag }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: python deploy/request_release.py --instance-id "$EC2_INSTANCE_ID" --image-tag "$IMAGE_TAG"
+
+      - name: Verify the external HTTPS release
+        env:
+          IMAGE_TAG: ${{ needs.publish.outputs.image_tag }}
+          SERVICE_URL: ${{ vars.SERVICE_URL }}
+        run: python deploy/check_release.py --service-url "$SERVICE_URL" --expected-image-tag "$IMAGE_TAG"
