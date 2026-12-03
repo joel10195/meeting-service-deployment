@@ -1,4 +1,4 @@
-name: Meeting service CI
+name: Meeting service CI/CD
 
 # PR에서는 합칠 대상 브랜치가 main인 변경을 검사한다.
 on:
@@ -62,3 +62,18 @@ jobs:
 
       - name: Build web image
         run: docker build --platform linux/amd64 -f frontend/Dockerfile -t meeting-web:ci .
+
+  identity:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read selected OIDC claims
+        run: python ci/show_oidc_subject.py
