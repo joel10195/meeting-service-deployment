@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Deploy a validated image tag using the fixed meeting service release program",
+  "parameters": {
+    "ImageTag": {
+      "type": "String",
+      "description": "Existing common ECR tag for the API and web images",
+      "allowedPattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$",
+      "interpolationType": "ENV_VAR"
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "ReleaseMeetingService",
+      "precondition": {"StringEquals": ["platformType", "Linux"]},
+      "inputs": {
+        "timeoutSeconds": "900",
+        "runCommand": [
+          "set -eu",
+          ": \"${SSM_ImageTag:?SSM Agent 3.3.2746.0 or later is required}\"",
+          "/usr/bin/python3 /usr/local/bin/meeting-deploy \"$SSM_ImageTag\""
+        ]
+      }
+    }
+  ]
+}

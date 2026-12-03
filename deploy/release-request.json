@@ -1,0 +1,8 @@
+{
+  "DocumentName": "MeetingServiceRelease",
+  "DocumentVersion": "1",
+  "InstanceIds": ["i-06e0ad2b9cd7f5a53"],
+  "Parameters": {"ImageTag": ["git-a4698b646a3d7db2ffaf6e28a0b8fff3503bb7f6-run-47011680889-1"]},
+  "TimeoutSeconds": 60,
+  "Comment": "Release the meeting service through the fixed deployment document"
+}
