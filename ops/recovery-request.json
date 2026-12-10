@@ -1,0 +1,7 @@
+{
+  "DocumentName": "MeetingServiceRecover",
+  "DocumentVersion": "1",
+  "InstanceIds": ["EC2_INSTANCE_ID"],
+  "Parameters": {"IncidentId": ["INCIDENT_ID"]},
+  "TimeoutSeconds": 60
+}

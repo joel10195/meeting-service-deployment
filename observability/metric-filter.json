@@ -1,0 +1,14 @@
+{
+  "logGroupName": "/aws/lambda/meeting-service-observer",
+  "filterName": "meeting-service-unhealthy",
+  "filterPattern": "{ $.overall_status = \"unhealthy\" }",
+  "metricTransformations": [
+    {
+      "metricName": "UnhealthyChecks",
+      "metricNamespace": "MeetingService",
+      "metricValue": "1",
+      "defaultValue": 0.0,
+      "unit": "Count"
+    }
+  ]
+}

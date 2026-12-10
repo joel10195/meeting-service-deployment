@@ -1,0 +1,6 @@
+{
+  "Variables": {
+    "INSTANCE_ID": "EC2_INSTANCE_ID",
+    "ALARM_ARN": "arn:aws:cloudwatch:ap-northeast-2:ACCOUNT_ID:alarm:meeting-service-unhealthy"
+  }
+}

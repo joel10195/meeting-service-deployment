@@ -1,6 +1,5 @@
 """설정을 읽고 실제 DB·모델·인증을 연결해 API 서버를 시작한다."""
 
-import logging
 import os
 
 from langchain_openai import ChatOpenAI
@@ -11,6 +10,7 @@ from app.api.routes import application_capabilities
 from app.auth import SupabaseAuth
 from app.config import Settings, load_environment
 from app.main import create_app
+from app.observability import configure_logging
 from app.agents.engine import AgentEngine
 from app.repositories.store import ScheduleRepository
 
@@ -34,9 +34,7 @@ def main():
                          rooms=capabilities["rooms"], parallel=capabilities["parallel"],
                          collaboration=capabilities["collaboration"])
     app = create_app(store, engine, auth, app_version=settings.app_version)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    logging.getLogger("openai").setLevel(logging.WARNING)
+    configure_logging()
     uvicorn.run(app, host=os.getenv("SERVICE_HOST", "127.0.0.1"),
                 port=int(os.getenv("SERVICE_PORT", "8000")), access_log=False)
 

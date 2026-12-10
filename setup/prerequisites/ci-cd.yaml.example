@@ -1,0 +1,176 @@
+name: Meeting service CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ap-northeast-2
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: "0.12.7"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install locked backend dependencies
+        run: uv sync --project backend --frozen --no-dev
+
+      - name: Check scheduling policies
+        run: uv run --project backend --no-sync python ci/check_service.py
+
+      - name: Install locked frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Build API image
+        run: docker build --platform linux/amd64 -f backend/Dockerfile -t meeting-api:ci .
+
+      - name: Build web image
+        run: docker build --platform linux/amd64 -f frontend/Dockerfile -t meeting-web:ci .
+
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_PUBLISH_ROLE_ARN: ${{ vars.AWS_PUBLISH_ROLE_ARN }}
+    outputs:
+      image_tag: ${{ steps.release.outputs.image_tag }}
+    steps:
+      - name: Check out verified source
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare release identifiers
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || { echo "::error::Set AWS_ACCOUNT_ID to 12 digits"; exit 1; }
+          test -n "$AWS_PUBLISH_ROLE_ARN" || { echo "::error::Set AWS_PUBLISH_ROLE_ARN"; exit 1; }
+          image_tag="git-${GITHUB_SHA}-run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "image_tag=$image_tag" >> "$GITHUB_OUTPUT"
+          echo "IMAGE_TAG=$image_tag" >> "$GITHUB_ENV"
+          echo "IMAGE_REGISTRY=${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com" >> "$GITHUB_ENV"
+
+      - name: Authenticate with AWS OIDC
+        uses: aws-actions/configure-aws-credentials@v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_PUBLISH_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+          role-session-name: gha-publish-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Read AWS caller
+        run: aws sts get-caller-identity --query '{Account:Account,Arn:Arn}' --output json --no-cli-pager
+
+      - name: Log in to ECR
+        shell: bash
+        run: aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$IMAGE_REGISTRY"
+
+      - name: Build release API image
+        run: docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -f backend/Dockerfile -t "$IMAGE_REGISTRY/meeting-api:$IMAGE_TAG" .
+
+      - name: Build release web image
+        run: docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -f frontend/Dockerfile -t "$IMAGE_REGISTRY/meeting-web:$IMAGE_TAG" .
+
+      - name: Publish API image
+        run: docker push "$IMAGE_REGISTRY/meeting-api:$IMAGE_TAG"
+
+      - name: Publish web image
+        run: docker push "$IMAGE_REGISTRY/meeting-web:$IMAGE_TAG"
+
+      - name: Record published image digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Source commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Actions run: $GITHUB_RUN_ID / attempt: $GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
+          echo '| Repository | Tag | Digest |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| --- | --- | --- |' >> "$GITHUB_STEP_SUMMARY"
+          for repository in meeting-api meeting-web; do
+            digest=$(aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$IMAGE_TAG" --query 'imageDetails[0].imageDigest' --output text --region "$AWS_REGION" --no-cli-pager)
+            printf '| %s | %s | `%s` |\n' "$repository" "$IMAGE_TAG" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  deploy:
+    needs: publish
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: meeting-service-production
+      cancel-in-progress: false
+    steps:
+      - name: Check out deployment programs
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Authenticate with the deployment role
+        uses: aws-actions/configure-aws-credentials@v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+          role-session-name: gha-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Release through the fixed SSM document
+        env:
+          IMAGE_TAG: ${{ needs.publish.outputs.image_tag }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: python deploy/request_release.py --instance-id "$EC2_INSTANCE_ID" --image-tag "$IMAGE_TAG"
+
+      - name: Verify the external HTTPS release
+        env:
+          IMAGE_TAG: ${{ needs.publish.outputs.image_tag }}
+          SERVICE_URL: ${{ vars.SERVICE_URL }}
+        run: python deploy/check_release.py --service-url "$SERVICE_URL" --expected-image-tag "$IMAGE_TAG"

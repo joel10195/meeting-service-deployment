@@ -1,0 +1,21 @@
+{
+  "AlarmName": "meeting-service-unhealthy",
+  "Namespace": "MeetingService",
+  "MetricName": "UnhealthyChecks",
+  "Statistic": "Sum",
+  "Period": 300,
+  "EvaluationPeriods": 2,
+  "DatapointsToAlarm": 2,
+  "Threshold": 1,
+  "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+  "TreatMissingData": "missing",
+  "ActionsEnabled": true,
+  "AlarmActions": [
+    "arn:aws:sns:ap-northeast-2:ACCOUNT_ID:meeting-service-alerts",
+    "arn:aws:lambda:ap-northeast-2:ACCOUNT_ID:function:meeting-service-recovery"
+  ],
+  "AlarmDescription": "The scheduled observer reported an unhealthy meeting service.",
+  "OKActions": [
+    "arn:aws:sns:ap-northeast-2:ACCOUNT_ID:meeting-service-alerts"
+  ]
+}

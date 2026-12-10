@@ -11,6 +11,7 @@ from ..domain.models import REQUEST_FIELDS, ScheduleRequest, new_request
 from ..repositories.store import ConflictError
 from ..domain import policies
 from ..domain.validation import source_contents, proposal_issues
+from ..observability import observe_result
 
 
 logger = logging.getLogger("schedule.service")
@@ -99,6 +100,7 @@ class ScheduleService:
         else:
             updated["pending"] = None
             updated["status"] = status
+        observe_result(request, updated["status"], result)
         return updated
 
     async def message(self, identity, actor, message):
@@ -211,6 +213,7 @@ class ScheduleService:
             updated = {**session, "status": "saved", "pending": None, "reply": "확인한 회의 제안을 예약으로 저장했습니다."}
             saved, event = await run_in_threadpool(self.store.confirm_event, identity, actor, pending, updated,
                 expected_version=session["version"], source_contents=latest["source_contents"])
+            observe_result(request, "saved", latest)
             logger.info("schedule_id=%s stage=confirm status=saved revision=%s", request["request_id"], request["revision"])
             return self.public(saved, event=event)
         updated = (self._with_result(session, request, latest) if changed and not latest["validation_issues"] else deepcopy(session))

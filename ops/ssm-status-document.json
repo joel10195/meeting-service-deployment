@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Read fixed meeting API state without exposing configuration values",
+  "mainSteps": [{
+    "action": "aws:runShellScript",
+    "name": "ReadMeetingServiceStatus",
+    "precondition": {"StringEquals": ["platformType", "Linux"]},
+    "inputs": {"timeoutSeconds": "60", "runCommand": [
+      "set -eu",
+      "/usr/bin/python3 /usr/local/bin/meeting-ops status"
+    ]}
+  }]
+}

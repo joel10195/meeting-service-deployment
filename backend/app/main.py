@@ -16,6 +16,8 @@ from .api.routes import application_capabilities, build_router
 from .api.auth_routes import auth_router
 from .repositories.store import ConflictError, OwnershipError
 from .services.scheduling import ScheduleService
+from .observability import observe_request, flush_tracing
+from .guardrails.security import install_security
 
 
 logger = logging.getLogger("schedule.api")
@@ -32,12 +34,14 @@ def create_app(store, engine, auth, *, app_version="development"):
             await run_in_threadpool(store.open)
             yield
         finally:
+            await run_in_threadpool(flush_tracing)
             try:
                 await auth.aclose()
             finally:
                 await run_in_threadpool(store.close)
 
     app = FastAPI(title="일정 조정 서비스", version="1.0.0", lifespan=lifespan)
+    install_security(app)
     app.state.store, app.state.engine, app.state.service = store, engine, service
     app.state.app_version, app.state.auth = app_version, auth
 
@@ -57,17 +61,21 @@ def create_app(store, engine, auth, *, app_version="development"):
     async def request_id(request, call_next):
         correlation_id = str(uuid4())
         request.state.request_id = correlation_id
-        try:
-            response = await call_next(request)
-        except Exception:
-            # 공급자 오류 원문이나 사용자 입력을 로그에 그대로 남기지 않는다.
-            logger.warning("request_id=%s stage=service status=needs_recheck version=%s", correlation_id, app.state.app_version)
-            response = JSONResponse(status_code=503, content={"status": "needs_recheck",
-                "detail": "일시적으로 확인을 마치지 못했습니다. 잠시 뒤 다시 시도해주세요.", "request_id": correlation_id})
-        response.headers["X-Request-ID"] = correlation_id
-        if not request.url.path.startswith("/static") and request.url.path != "/":
-            logger.info("request_id=%s stage=http status=%s version=%s", correlation_id, response.status_code, app.state.app_version)
-        return response
+        operation = ("message" if request.method == "POST" and request.url.path.endswith("/messages") else
+                     "decision" if request.method == "POST" and request.url.path.endswith("/decision") else None)
+        with observe_request(correlation_id, app.state.app_version, operation) as observed:
+            try:
+                response = await call_next(request)
+            except Exception:
+                # 공급자 오류 원문이나 사용자 입력을 로그에 그대로 남기지 않는다.
+                logger.warning("request_id=%s stage=service status=needs_recheck version=%s", correlation_id, app.state.app_version)
+                response = JSONResponse(status_code=503, content={"status": "needs_recheck",
+                    "detail": "일시적으로 확인을 마치지 못했습니다. 잠시 뒤 다시 시도해주세요.", "request_id": correlation_id})
+            observed["http_status"] = response.status_code
+            response.headers["X-Request-ID"] = correlation_id
+            if not request.url.path.startswith("/static") and request.url.path != "/":
+                logger.info("request_id=%s stage=http status=%s version=%s", correlation_id, response.status_code, app.state.app_version)
+            return response
 
     @app.exception_handler(AuthError)
     async def authentication_error(request, exc):

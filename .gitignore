@@ -30,3 +30,12 @@ Thumbs.db
 *.pem
 *.p12
 *.pfx
+
+/ops/outputs/
+/recovery-function.zip
+/ops/recovery-function.zip
+
+ops_assistant/.env*
+!ops_assistant/.env.example
+.ops-client.json
+*.sqlite*
