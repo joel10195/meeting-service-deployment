@@ -8,12 +8,13 @@ from time import perf_counter
 
 from langchain.agents import create_agent
 from langchain_core.tools import tool
+from ..guardrails.agent_guardrails import build_middlewares
 
 
 def create_time_agent(model, worker_tool):
     """시간 담당에게는 참석자 원본을 확인하는 find_times만 제공한다."""
     return create_agent(model=model, tools=[worker_tool], system_prompt=(
-        "너는 시간 담당이다. 받은 요청은 find_times 도구로 실제 확인한다. 결과를 지어내지 않는다."))
+        "너는 시간 담당이다. 받은 요청은 find_times 도구로 실제 확인한다. 결과를 지어내지 않는다."), middleware=build_middlewares())
 
 
 def create_room_agent(model, worker_tool):
@@ -23,7 +24,7 @@ def create_room_agent(model, worker_tool):
     읽기: 위 create_time_agent → 이 함수 → run_worker가 전달하는 방 조건.
     """
     return create_agent(model=model, tools=[worker_tool], system_prompt=(
-        "너는 회의실 담당이다. 받은 독립 조회 조건은 find_rooms 도구로 실제 확인한다. 결과를 지어내지 않는다."))
+        "너는 회의실 담당이다. 받은 독립 조회 조건은 find_rooms 도구로 실제 확인한다. 결과를 지어내지 않는다."), middleware=build_middlewares())
 
 
 async def run_worker(role, model, payload, operation):

@@ -7,6 +7,7 @@ from langchain.tools import ToolRuntime, tool
 from langgraph.types import Command
 from typing_extensions import NotRequired
 from ..domain.scheduling import validate_request
+from ..guardrails.agent_guardrails import build_middlewares
 
 
 class CoordinationState(AgentState):
@@ -54,7 +55,7 @@ def create_coordination_agents(model, investigate_tool, clarify_tool, finish_too
         """검사된 일정 요청을 중앙 조정 담당에게 넘긴다. 예약을 확정하지 않는다."""
         return Command(goto="supervisor", graph=Command.PARENT, update=handoff_update(runtime))
     intake = create_agent(model, tools=[transfer_to_supervisor], state_schema=CoordinationState,
-                          system_prompt=INTAKE_RULES)
+                          system_prompt=INTAKE_RULES, middleware=build_middlewares())
     supervisor = create_agent(model, tools=[investigate_tool, clarify_tool, finish_tool],
-                              state_schema=CoordinationState, system_prompt=SUPERVISOR_RULES)
+                              state_schema=CoordinationState, system_prompt=SUPERVISOR_RULES, middleware=build_middlewares())
     return intake, supervisor

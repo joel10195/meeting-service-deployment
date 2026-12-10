@@ -1,1 +1,0 @@
-{"observed_at": "2026-12-03T06:41:03Z", "target": "https://s05.blimu-lab.com", "overall_status": "unhealthy", "app_version": null, "checks": {"health": {"path": "/api/health", "http_status": 502, "latency_ms": 67.9, "status": "error", "error": "HTTP 502"}, "version": {"path": "/api/version", "http_status": 502, "latency_ms": 39.8, "status": "error", "error": "HTTP 502"}}}

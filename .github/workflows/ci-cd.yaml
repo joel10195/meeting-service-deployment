@@ -46,7 +46,13 @@ jobs:
         run: uv sync --project backend --frozen --no-dev
 
       - name: Check scheduling policies
-        run: uv run --project backend --no-sync python ci/check_service.py
+        run: uv run --project backend --no-sync python tests/test_service.py
+
+      - name: Check HTTP security boundaries
+        run: uv run --project backend --no-sync python tests/test_security.py
+
+      - name: Check agent guardrails
+        run: uv run --project backend --no-sync python tests/test_agent_guardrails.py
 
       - name: Install locked frontend dependencies
         working-directory: frontend

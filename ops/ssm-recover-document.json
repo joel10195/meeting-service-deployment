@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Restart only the fixed current API after server-side recovery gates",
+  "parameters": {
+    "IncidentId": {
+      "type": "String",
+      "allowedPattern": "^[a-f0-9]{32,64}$",
+      "interpolationType": "ENV_VAR"
+    }
+  },
+  "mainSteps": [{
+    "action": "aws:runShellScript",
+    "name": "RecoverMeetingService",
+    "precondition": {"StringEquals": ["platformType", "Linux"]},
+    "inputs": {"timeoutSeconds": "240", "runCommand": [
+      "set -eu",
+      ": \"${SSM_IncidentId:?SSM Agent 3.3.2746.0 or later is required}\"",
+      "/usr/bin/python3 /usr/local/bin/meeting-ops recover \"$SSM_IncidentId\""
+    ]}
+  }]
+}
